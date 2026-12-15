@@ -97,13 +97,17 @@ def critical_bugs(repo, labels, when):
     return len(open_then), ", ".join(f"#{n}" for n in sorted(open_then)[:10]) or "None open"
 
 
-def tests_passed(repo, sha):
-    runs = list(pages(f"repos/{repo}/commits/{sha}/check-runs", key="check_runs"))
+def tests_passed(repo, sha, publish_jobs=()):
+    """Publishing jobs run after the decision to ship, so they are not evidence for it."""
+    found = list(pages(f"repos/{repo}/commits/{sha}/check-runs", key="check_runs"))
+    runs = [r for r in found if r["name"] not in publish_jobs]
     if not runs:
         return None, "No automated check results found for this version"
     bad = [f"{r['name']} ({r['conclusion'] or 'not finished'})" for r in runs if r["conclusion"] not in GOOD]
     good = len(runs) - len(bad)
-    return pct(good, len(runs)), f"{good} of {len(runs)} checks passed" + (f". Not passed: {', '.join(bad[:5])}" if bad else "")
+    return pct(good, len(runs)), f"{good} of {len(runs)} checks passed" + (
+        f". Not passed: {', '.join(bad[:5])}" if bad else "") + (
+        f". {len(found) - len(runs)} publishing jobs left out" if len(found) > len(runs) else "")
 
 
 def sample(items, limit):
@@ -113,7 +117,7 @@ def sample(items, limit):
 
 def review_and_links(repo, changes, limit, issue_pattern, when):
     """A change with no pull request counts as not reviewed and not linked.
-    Bot changes need a review, but not an issue link."""
+    Only approvals by people count. Changes made by bots are left out of both."""
     chosen, reviewed, linked, bots = sample(changes, limit), 0, 0, 0
     for c in chosen:
         if c["pr"] is None:
@@ -121,15 +125,16 @@ def review_and_links(repo, changes, limit, issue_pattern, when):
         pr = api(f"repos/{repo}/pulls/{c['pr']}")
         if pr["user"].get("type") == "Bot":
             bots += 1
-        else:
-            linked += bool(re.search(issue_pattern, pr["body"] or "", re.I))
-        reviewed += any(r["state"] == "APPROVED" and (r["user"] or {}).get("login") != pr["user"]["login"]
+            continue
+        linked += bool(re.search(issue_pattern, pr["body"] or "", re.I))
+        reviewed += any(r["state"] == "APPROVED" and r["user"] and r["user"].get("type") != "Bot"
+                        and r["user"]["login"] != pr["user"]["login"]
                         and datetime.fromisoformat(r["submitted_at"]) <= when
                         for r in pages(f"repos/{repo}/pulls/{c['pr']}/reviews"))
     people = len(chosen) - bots
-    total = f"sample from {len(changes)} changes"
-    return ((pct(reviewed, len(chosen)), f"{reviewed} of {len(chosen)} approved; {total}"),
-            (pct(linked, people), f"{linked} of {people} linked, {bots} bot changes left out; {total}"))
+    note = f"{bots} bot changes left out; sample from {len(changes)} changes"
+    return ((pct(reviewed, people), f"{reviewed} of {people} approved by a person, {note}"),
+            (pct(linked, people), f"{linked} of {people} linked, {note}"))
 
 
 def collect(config, folder, previous, release, settings, use_api=True):
@@ -151,7 +156,7 @@ def collect(config, folder, previous, release, settings, use_api=True):
             facts[name] = {"value": value, "note": note, "url": url}
 
     add(["critical_bugs"], lambda: [critical_bugs(repo, config["critical_labels"], when)], f"{web}/issues")
-    add(["tests_passed_pct"], lambda: [tests_passed(repo, release["sha"])], f"{web}/commit/{release['sha']}")
+    add(["tests_passed_pct"], lambda: [tests_passed(repo, release["sha"], config.get("publish_jobs", ()))], f"{web}/commit/{release['sha']}")
     add(["reviewed_pct", "issue_linked_pct"], lambda: review_and_links(
         repo, changes, settings["max_prs"], settings["issue_pattern"], when), compare)
     return facts, {"changes": len(changes), "ai_labelled": ai, "ai_labelled_pct": pct(ai, len(changes))}

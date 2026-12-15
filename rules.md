@@ -18,7 +18,7 @@ This file is the only place where rules are kept. Edit a value, commit, and the 
 |---|---|---|---|---|---|
 | critical_bugs | max | 0 | 0 | yes | Critical bugs still open on release day |
 | tests_passed_pct | min | 100 | 100 | yes | Automated checks that passed on the release version |
-| reviewed_pct | min | 95 | 80 | no | Changes approved by someone other than the author |
+| reviewed_pct | min | 95 | 80 | no | Changes approved by a person other than the author |
 | issue_linked_pct | min | 80 | 50 | no | Changes linked to an issue that explains why |
 | late_changes_pct | max | 10 | 25 | info | Share of changes added just before release |
 

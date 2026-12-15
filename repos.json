@@ -1,4 +1,5 @@
 [
   {"repo": "streamlit/streamlit", "tag_pattern": "^\\d+\\.\\d+\\.\\d+$", "critical_labels": ["priority:P0", "priority:P1"]},
-  {"repo": "pydantic/pydantic", "tag_pattern": "^v2\\.\\d+\\.\\d+$", "critical_labels": []}
+  {"repo": "pydantic/pydantic", "tag_pattern": "^v2\\.\\d+\\.\\d+$", "critical_labels": [],
+   "publish_jobs": ["build-pydantic", "release-pydantic-core", "release-pydantic", "deploy-docs", "publish", "Send tweet"]}
 ]

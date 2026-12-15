@@ -70,11 +70,23 @@ def test_failed_calls_become_not_available(monkeypatch, error):
     assert evaluate(facts, CHECKS)[0] == "Conditional"
 
 
-def test_bots_need_review_but_not_an_issue_link(monkeypatch):
-    bot = {"body": "Fixes #1 in some library", "user": {"login": "dependabot[bot]", "type": "Bot"}}
-    monkeypatch.setattr(sources, "api", fake_api({"repos/o/r/pulls/1": bot, "repos/o/r/pulls/1/reviews": []}))
-    reviewed, linked = sources.review_and_links("o/r", [{"pr": 1}], 30, SETTINGS["issue_pattern"], DAY)
-    assert (reviewed[0], linked[0]) == (0, None)
+def test_bot_changes_are_left_out_and_bot_approvals_do_not_count(monkeypatch):
+    bot = {"login": "helper[bot]", "type": "Bot"}
+    approval = [{"state": "APPROVED", "user": bot, "submitted_at": "2026-06-01T00:00:00Z"}]
+    monkeypatch.setattr(sources, "api", fake_api({
+        "repos/o/r/pulls/1": {"body": "Fixes #1 in some library", "user": bot},
+        "repos/o/r/pulls/2": {"body": "Fixes #2", "user": {"login": "amy", "type": "User"}},
+        "repos/o/r/pulls/2/reviews": approval}))
+    reviewed, linked = sources.review_and_links("o/r", [{"pr": 1}, {"pr": 2}], 30, SETTINGS["issue_pattern"], DAY)
+    assert (reviewed[0], linked[0]) == (0, 100)
+
+
+def test_publishing_jobs_are_not_tests(monkeypatch):
+    runs = [{"name": "unit", "conclusion": "success"}, {"name": "Send tweet", "conclusion": "failure"}]
+    monkeypatch.setattr(sources, "api", fake_api({"repos/o/r/commits/abc/check-runs": {"check_runs": runs}}))
+    assert sources.tests_passed("o/r", "abc", ["Send tweet"])[0] == 100
+    assert sources.tests_passed("o/r", "abc")[0] == 50
+    assert sources.tests_passed("o/r", "abc", ["unit", "Send tweet"])[0] is None
 
 
 def test_sample_is_spread_and_repeatable():

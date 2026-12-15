@@ -20,7 +20,7 @@ Needs Python 3.11+ and Git.
 
 ## Change it
 - Limits, the quick-fix window (14 days now) and sampling: `rules.md`
-- Repositories and their critical-bug labels: `repos.json`
+- Repositories and their critical-bug labels and publishing jobs: `repos.json`
 
 ## How it is tested
 - **Rules:** every limit is tested on both sides, with known answers.
@@ -43,6 +43,7 @@ The rule did not help, so it is shown for information only. Other limits and win
 ## Known limits
 - A quick patch is only a sign of trouble, not proof.
 - Past critical bugs use today's labels, because labels may have changed since.
+- Publishing jobs named in `repos.json` are not counted as tests, because they run after the decision to ship.
 - Old test results may no longer be available from GitHub.
-- Reviews and issue links use a sample of up to 30 changes per release.
+- Reviews and issue links use a sample of up to 30 changes per release. Changes made by bots are left out of both, and approvals given by bots do not count.
 - AI use is counted only when a commit names the tool as co-author.
