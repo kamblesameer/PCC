@@ -35,9 +35,10 @@ def test_bugs_are_counted_as_of_release_day(monkeypatch):
 
 
 def test_tests_passed(monkeypatch):
-    runs = [{"conclusion": c} for c in ("success", "skipped", "failure", None)]
+    runs = [{"name": "build", "conclusion": c} for c in ("success", "skipped", "failure", None)]
     monkeypatch.setattr(sources, "api", fake_api({"repos/o/r/commits/abc/check-runs": {"check_runs": runs}}))
-    assert sources.tests_passed("o/r", "abc")[0] == 50
+    assert sources.tests_passed("o/r", "abc") == (
+        50, "2 of 4 checks passed. Not passed: build (failure), build (not finished)")
     monkeypatch.setattr(sources, "api", fake_api({"repos/o/r/commits/abc/check-runs": {"check_runs": []}}))
     assert sources.tests_passed("o/r", "abc")[0] is None
 
@@ -67,6 +68,13 @@ def test_failed_calls_become_not_available(monkeypatch, error):
     facts, _ = sources.collect({"repo": "o/r", "critical_labels": ["P0"]}, "", {"tag": "1.0.0"}, release, SETTINGS)
     assert facts["critical_bugs"]["value"] is None
     assert evaluate(facts, CHECKS)[0] == "Conditional"
+
+
+def test_bots_need_review_but_not_an_issue_link(monkeypatch):
+    bot = {"body": "Fixes #1 in some library", "user": {"login": "dependabot[bot]", "type": "Bot"}}
+    monkeypatch.setattr(sources, "api", fake_api({"repos/o/r/pulls/1": bot, "repos/o/r/pulls/1/reviews": []}))
+    reviewed, linked = sources.review_and_links("o/r", [{"pr": 1}], 30, SETTINGS["issue_pattern"], DAY)
+    assert (reviewed[0], linked[0]) == (0, None)
 
 
 def test_sample_is_spread_and_repeatable():
