@@ -101,8 +101,9 @@ def tests_passed(repo, sha):
     runs = list(pages(f"repos/{repo}/commits/{sha}/check-runs", key="check_runs"))
     if not runs:
         return None, "No automated check results found for this version"
-    good = sum(r["conclusion"] in GOOD for r in runs)
-    return pct(good, len(runs)), f"{good} of {len(runs)} checks passed"
+    bad = [f"{r['name']} ({r['conclusion'] or 'not finished'})" for r in runs if r["conclusion"] not in GOOD]
+    good = len(runs) - len(bad)
+    return pct(good, len(runs)), f"{good} of {len(runs)} checks passed" + (f". Not passed: {', '.join(bad[:5])}" if bad else "")
 
 
 def sample(items, limit):
@@ -111,18 +112,24 @@ def sample(items, limit):
 
 
 def review_and_links(repo, changes, limit, issue_pattern, when):
-    """A change with no pull request counts as not reviewed and not linked."""
-    chosen, reviewed, linked = sample(changes, limit), 0, 0
+    """A change with no pull request counts as not reviewed and not linked.
+    Bot changes need a review, but not an issue link."""
+    chosen, reviewed, linked, bots = sample(changes, limit), 0, 0, 0
     for c in chosen:
         if c["pr"] is None:
             continue
         pr = api(f"repos/{repo}/pulls/{c['pr']}")
-        linked += bool(re.search(issue_pattern, pr["body"] or "", re.I))
+        if pr["user"].get("type") == "Bot":
+            bots += 1
+        else:
+            linked += bool(re.search(issue_pattern, pr["body"] or "", re.I))
         reviewed += any(r["state"] == "APPROVED" and (r["user"] or {}).get("login") != pr["user"]["login"]
                         and datetime.fromisoformat(r["submitted_at"]) <= when
                         for r in pages(f"repos/{repo}/pulls/{c['pr']}/reviews"))
-    note = f"of {len(chosen)} changes checked, out of {len(changes)}"
-    return (pct(reviewed, len(chosen)), f"{reviewed} {note}"), (pct(linked, len(chosen)), f"{linked} {note}")
+    people = len(chosen) - bots
+    total = f"sample from {len(changes)} changes"
+    return ((pct(reviewed, len(chosen)), f"{reviewed} of {len(chosen)} approved; {total}"),
+            (pct(linked, people), f"{linked} of {people} linked, {bots} bot changes left out; {total}"))
 
 
 def collect(config, folder, previous, release, settings, use_api=True):
