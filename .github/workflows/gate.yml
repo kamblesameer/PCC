@@ -1,0 +1,30 @@
+name: Release Gate
+on:
+  push: {branches: [main]}
+  schedule: [{cron: "17 3 * * *"}]   # every day, 8:47 am IST
+  workflow_dispatch:
+    inputs:
+      backtest: {description: "Also replay past releases", type: boolean, default: false}
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: release-gate
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}
+    env: {GITHUB_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: pip install pytest && pytest -q
+      - run: python run.py gate
+      - if: inputs.backtest
+        run: python run.py backtest --last 5
+      - if: inputs.backtest
+        uses: actions/upload-artifact@v7
+        with: {name: backtest, path: backtest.json}
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with: {path: site}
+      - id: deploy
+        uses: actions/deploy-pages@v5
